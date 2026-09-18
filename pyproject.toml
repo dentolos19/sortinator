@@ -6,6 +6,3 @@ dependencies = ["pygame-ce"]
 
 [dependency-groups]
 dev = ["ruff", "ty"]
-
-[tool.ruff]
-line-length = 120

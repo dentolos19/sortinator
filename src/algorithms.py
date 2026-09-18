@@ -140,8 +140,15 @@ def _partition(values, low, high):
     for current_index in range(low, high):
         if values[current_index] <= pivot:
             smaller_index += 1
-            values[smaller_index], values[current_index] = values[current_index], values[smaller_index]
-            yield {smaller_index: colors.GREEN, current_index: colors.RED, high: colors.RED}
+            values[smaller_index], values[current_index] = (
+                values[current_index],
+                values[smaller_index],
+            )
+            yield {
+                smaller_index: colors.GREEN,
+                current_index: colors.RED,
+                high: colors.RED,
+            }
 
     pivot_index = smaller_index + 1
     values[pivot_index], values[high] = values[high], values[pivot_index]
