@@ -22,14 +22,6 @@ class Drawing:
             self.maximum_value - self.minimum_value + 1
         )
         self.blocks_start = self.PADDING
-        self.blocks_end = self.width - self.PADDING
-
-        # # checks for any blocks that may go out of bounds
-        # for index, _ in enumerate(self.list):
-        #     x = self.blocks_start + (index * self.block_width)
-        #     if (x > self.blocks_end):
-        #         warnings.warn("There is block(s) that is out of bounds!")
-        #         break
 
     def draw_text(self, text):
         rendered_text = self.FONT.render(text, True, colors.BLACK)

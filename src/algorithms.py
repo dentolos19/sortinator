@@ -85,38 +85,17 @@ def _merge_sort(values, start, end):
 
 
 def _merge(values, start, middle, end):
-    left = values[start : middle + 1]
-    right = values[middle + 1 : end + 1]
-    left_index = 0
-    right_index = 0
-    write_index = start
+    left_index = start
+    right_index = middle + 1
 
-    while left_index < len(left) and right_index < len(right):
-        if left[left_index] <= right[right_index]:
-            source_index = start + left_index
-            values[write_index] = left[left_index]
+    while left_index < right_index <= end:
+        if values[left_index] <= values[right_index]:
             left_index += 1
         else:
-            source_index = middle + 1 + right_index
-            values[write_index] = right[right_index]
+            values.insert(left_index, values.pop(right_index))
+            yield {left_index: colors.GREEN, right_index: colors.RED}
+            left_index += 1
             right_index += 1
-
-        yield {write_index: colors.GREEN, source_index: colors.RED}
-        write_index += 1
-
-    while left_index < len(left):
-        source_index = start + left_index
-        values[write_index] = left[left_index]
-        yield {write_index: colors.GREEN, source_index: colors.RED}
-        left_index += 1
-        write_index += 1
-
-    while right_index < len(right):
-        source_index = middle + 1 + right_index
-        values[write_index] = right[right_index]
-        yield {write_index: colors.GREEN, source_index: colors.RED}
-        right_index += 1
-        write_index += 1
 
 
 def quick_sort(values):
@@ -161,15 +140,13 @@ def shell_sort(values):
 
     while gap > 0:
         for i in range(gap, len(values)):
-            current_value = values[i]
             j = i
 
-            while j >= gap and values[j - gap] > current_value:
-                values[j] = values[j - gap]
+            while j >= gap and values[j - gap] > values[j]:
+                values[j], values[j - gap] = values[j - gap], values[j]
                 yield {j: colors.GREEN, j - gap: colors.RED}
                 j -= gap
 
-            values[j] = current_value
             yield {j: colors.GREEN, i: colors.RED}
 
         gap //= 2

@@ -1,23 +1,17 @@
-# Editor configurations
-.vs/
+*.egg-info/
+.DS_Store
+.env*
 .idea/
-
-# Environment files
 .pytest_cache/
 .ruff_cache/
+.tmp/
 .venv/
-*.egg-info/
+.vs/
+Desktop.ini
+Thumbs.db
 __pycache__/
 build/
 dist/
 
-# User files
-.env*
 !.env*.template
-
-# Miscellaneous files
-.tmp/
-.DS_Store
-Desktop.ini
-Thumbs.db
 !.gitkeep

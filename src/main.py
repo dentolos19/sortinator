@@ -1,4 +1,5 @@
 import random
+from pathlib import Path
 
 import pygame
 
@@ -25,7 +26,9 @@ def main():
     pygame.init()
     pygame.font.init()
     pygame.display.set_caption("Sortinator")
-    pygame.display.set_icon(pygame.image.load("icon.ico"))
+    pygame.display.set_icon(
+        pygame.image.load(Path(__file__).resolve().parent.parent / "icon.ico")
+    )
 
     from drawing import Drawing
 
