@@ -4,10 +4,9 @@
     {
       "name": "App",
       "request": "launch",
-      "type": "debugpy",
-      "preLaunchTask": "Setup",
-      "program": "${workspaceFolder}/src/main.py",
-      "python": "${workspaceFolder}/.venv/bin/python"
+      "type": "node-terminal",
+      "command": "just start",
+      "preLaunchTask": "Setup"
     }
   ]
 }
