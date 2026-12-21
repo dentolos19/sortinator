@@ -36,6 +36,13 @@ Sortinator is a desktop sorting algorithm visualizer for anyone learning or comp
    just start
    ```
 
+## Documentation
+
+- [Agent Instructions](AGENTS.md)
+- [Product Specifications](PRODUCT.md)
+- [Design System](DESIGN.md)
+- [Documentation Guidelines](docs/README.md)
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
