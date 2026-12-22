@@ -15,6 +15,8 @@ class Drawing:
 
     def set_list(self, values):
         self.list = values
+        if not values:
+            return
         self.maximum_value = max(self.list)
         self.minimum_value = min(self.list)
         self.block_width = max((self.width - (self.PADDING * 2)) / len(self.list), 1)
