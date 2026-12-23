@@ -2,13 +2,16 @@
 
 ---
 
-Sortinator is a desktop sorting algorithm visualizer for anyone learning or comparing how sorting algorithms work. It draws a random list of 200 values as bars and animates each step of the chosen algorithm, highlighting the positions it touches. See the [demo recording](docs/demo.gif).
+Sortinator is a desktop sorting algorithm visualizer for anyone learning or comparing how sorting algorithms work. It draws a list of values as bars, animates every comparison and write, and says what each step does. See the [demo recording](docs/demo.gif).
 
 ## Features
 
 - **Algorithms**: Bubble, Insertion, Selection, Heap, Merge, Quick, and Shell Sort.
-- **Animation**: Steps through the sort at 60 frames per second with the changed bars highlighted in green and red.
-- **Controls**: <kbd>Space</kbd> starts or pauses sorting, <kbd>R</kbd> shuffles a new list, and <kbd>1</kbd> to <kbd>7</kbd> pick the algorithm.
+- **Playback**: Pause, step either way, drag the timeline, and run from 1 to 3,000 operations per second.
+- **Explanation**: Marks the values being compared, moved, or held and the ones in their final place, and counts comparisons, swaps, and writes.
+- **Comparison**: Runs any of the algorithms on the same list with the same number of operations each.
+- **Lists**: 10 to 200 values in random, nearly sorted, reversed, or sorted order, or with few different values.
+- **Accessibility**: Colors that work for color-blind people, a shape for every color, and a key for every button.
 
 ## Tech Stack
 
@@ -45,4 +48,4 @@ Sortinator is a desktop sorting algorithm visualizer for anyone learning or comp
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE). The bundled Noto Sans fonts use the [SIL Open Font License](assets/fonts/OFL.txt).
