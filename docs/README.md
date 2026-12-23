@@ -16,6 +16,13 @@ Write documentation for the next agent or engineer. Keep each file short, factua
 - [`PRODUCT.md`](../PRODUCT.md): What is being built and why. Covers the purpose, users, core features, and scope, including what is out of scope.
 - [`DESIGN.md`](../DESIGN.md): How it should look and feel. Covers the window, colors, and layout.
 
+Use these exact top-level headings:
+
+- `AGENTS.md`: `# Agent Instructions`
+- `PRODUCT.md`: `# Product Specifications`
+- `DESIGN.md`: `# Design System`
+- `docs/README.md`: `# Documentation Guidelines`
+
 ## Documentation Folder
 
 ```text

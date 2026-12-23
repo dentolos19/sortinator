@@ -18,3 +18,7 @@ check:
 
 test:
     uv run python -m unittest discover -s tests
+
+secure:
+    uv audit --frozen
+    uvx semgrep@1.189.0 scan --metrics off --error --quiet --config p/python --config p/security-audit
