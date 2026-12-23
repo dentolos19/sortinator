@@ -5,6 +5,7 @@ import pygame
 
 import algorithms
 import colors
+from drawing import Drawing
 
 LIST_LENGTH = 200
 ALGORITHMS = (
@@ -24,22 +25,18 @@ def generate_list(length, minimum_value=0, maximum_value=100):
 
 def main():
     pygame.init()
-    pygame.font.init()
     pygame.display.set_caption("Sortinator")
     pygame.display.set_icon(
         pygame.image.load(Path(__file__).resolve().parent.parent / "icon.ico")
     )
 
-    from drawing import Drawing
-
     running = True
-    sorting = False
 
     drawing = Drawing(800, 600)
     drawing.set_list(generate_list(LIST_LENGTH))
 
     _, sorting_algorithm_name, sorting_algorithm = ALGORITHMS[0]
-    sorting_algorithm_generator = None
+    steps = None
 
     clock = pygame.time.Clock()
 
@@ -49,18 +46,14 @@ def main():
         drawing.window.fill(colors.WHITE)
         drawing.draw_text(f"Current Algorithm: {sorting_algorithm_name}")
 
-        if sorting:
-            try:
-                # draw the next step of the sorting algorithm
-                # e.g. the green and red blocks which indicate the current comparison
-                drawing.draw_list(next(sorting_algorithm_generator))  # type: ignore
-            except StopIteration:
-                # if the sorting is done, stop sorting and reset the generator
-                sorting = False
-                sorting_algorithm_generator = None
-        else:
-            # if not sorting, simply draw the list
-            drawing.draw_list()
+        # draw the next step of the sorting algorithm
+        # e.g. the green and red blocks which indicate the current comparison
+        color_blocks = None
+        if steps is not None:
+            color_blocks = next(steps, None)
+            if color_blocks is None:
+                steps = None
+        drawing.draw_list(color_blocks)
 
         # update the display to show the overall changes
         pygame.display.update()
@@ -71,15 +64,13 @@ def main():
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_r:
                     drawing.set_list(generate_list(LIST_LENGTH))
-                    sorting = False
-                    sorting_algorithm_generator = None
+                    steps = None
                 elif event.key == pygame.K_SPACE:
-                    if not sorting:
-                        sorting_algorithm_generator = sorting_algorithm(drawing.list)
-                        sorting = True
+                    if steps is None:
+                        steps = sorting_algorithm(drawing.list)
                     else:
-                        sorting = False
-                elif not sorting:
+                        steps = None
+                elif steps is None:
                     for key, algorithm_name, algorithm in ALGORITHMS:
                         if event.key == key:
                             sorting_algorithm = algorithm

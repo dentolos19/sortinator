@@ -4,27 +4,28 @@ import colors
 
 
 class Drawing:
-    FONT = pygame.font.SysFont(None, 32)
     PADDING = 50  # padding from one horizontal side of the window in pixels
     TOP_PADDING = 100  # padding from the top of the window in pixels
 
     def __init__(self, width, height):
         self.width = width
         self.height = height
+        self.font = pygame.font.SysFont(None, 32)
         self.window = pygame.display.set_mode((self.width, self.height))
 
     def set_list(self, values):
         self.list = values
-        self.maximum_value = max(self.list)
-        self.minimum_value = min(self.list)
-        self.block_width = max((self.width - (self.PADDING * 2)) / len(self.list), 1)
-        self.block_height = (self.height - self.TOP_PADDING) / (
-            self.maximum_value - self.minimum_value + 1
+        self.minimum_value = min(values, default=0)
+        maximum_value = max(values, default=0)
+        self.block_width = max(
+            (self.width - (self.PADDING * 2)) / max(len(values), 1), 1
         )
-        self.blocks_start = self.PADDING
+        self.block_height = (self.height - self.TOP_PADDING) / (
+            maximum_value - self.minimum_value + 1
+        )
 
     def draw_text(self, text):
-        rendered_text = self.FONT.render(text, True, colors.BLACK)
+        rendered_text = self.font.render(text, True, colors.BLACK)
         self.window.blit(
             rendered_text,
             ((self.width / 2) - (rendered_text.get_width() / 2), 20),
@@ -38,7 +39,7 @@ class Drawing:
             normalized_value = value - self.minimum_value + 1
 
             # calculate the x and y coordinates of the block
-            x = self.blocks_start + (index * self.block_width)
+            x = self.PADDING + (index * self.block_width)
             y = self.height - (normalized_value * self.block_height)
 
             # calculate the width and height of the block
