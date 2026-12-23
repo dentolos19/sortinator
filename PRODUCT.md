@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Sortinator shows how common sorting algorithms work by animating each step on a list of bars, so their behavior can be watched and compared side by side.
+Sortinator shows how common sorting algorithms work by animating each step on a list of bars, so their behavior can be watched, stepped through, and compared side by side.
 
 ## Users
 
@@ -10,35 +10,38 @@ Sortinator shows how common sorting algorithms work by animating each step on a 
 
 ## Core Features
 
-- **List**: A random list of 200 integers from 0 to 100, drawn as bars whose heights match the values.
-- **Algorithms**: Bubble, Insertion, Selection, Heap, Merge, Quick, and Shell Sort, defined in [`src/algorithms.py`](src/algorithms.py).
-- **Animation**: One algorithm step per frame at up to 60 frames per second, with the bars touched by that step highlighted.
-- **Status**: The name of the current algorithm is shown at the top of the window.
+- **Algorithms**: Bubble, Insertion, Selection, Heap, Merge, Quick, and Shell Sort, defined in [`src/algorithms.py`](src/algorithms.py). Each one states its complexity, whether it is stable, and whether it works in place, and the tests check those facts.
+- **List**: 10 to 200 integers from 0 to 100 in a random, nearly sorted, reversed, or sorted order, or with few different values.
+- **Playback**: Start, pause, step either way, start over, or drag the timeline to any moment, at 1 to 3,000 operations per second.
+- **Explanation**: The bars being compared, moved, or held are marked, along with the part being worked on and the values in their final place. A sentence says what the current step does.
+- **Counters**: Comparisons, swaps, and writes so far.
+- **Comparison**: Any of the algorithms on the same list at once. Every one gets the same number of operations, as recorded in [Operations as the Unit of Time](docs/decisions/0002-operations-as-the-unit-of-time.md).
 
 ### Controls
 
+Every action has a button and a key.
+
 | Key | Action |
 | --- | --- |
-| <kbd>Space</kbd> | Start or Pause Sorting |
-| <kbd>R</kbd> | Shuffle a New List |
-| <kbd>1</kbd> | Bubble Sort |
-| <kbd>2</kbd> | Insertion Sort |
-| <kbd>3</kbd> | Selection Sort |
-| <kbd>4</kbd> | Heap Sort |
-| <kbd>5</kbd> | Merge Sort |
-| <kbd>6</kbd> | Quick Sort |
-| <kbd>7</kbd> | Shell Sort |
+| <kbd>Space</kbd> | Start, Pause, or Replay |
+| <kbd>←</kbd> <kbd>→</kbd> | Step Back or Forward |
+| <kbd>B</kbd> | Start Over |
+| <kbd>↓</kbd> <kbd>↑</kbd> | Slower or Faster |
+| <kbd>R</kbd> | New List |
+| <kbd>L</kbd> | Change the List's Order |
+| <kbd>[</kbd> <kbd>]</kbd> | Fewer or More Values |
+| <kbd>C</kbd> | Compare Algorithms |
+| <kbd>1</kbd> to <kbd>7</kbd> | Pick an Algorithm, or Add or Remove It While Comparing |
 
-- The algorithm can only be changed while sorting is paused.
-- Pausing and starting again restarts the chosen algorithm on the current, partly sorted list.
+- Pausing keeps the place, and starting again continues from it.
+- Changing the algorithm starts over on the same list.
 
 ## Scope
 
-- Key bindings and the main loop live in [`src/main.py`](src/main.py).
-- The list length and value range are constants in code.
+- Key bindings and the main loop live in [`src/main.py`](src/main.py), list settings in [`src/lists.py`](src/lists.py), and speeds in [`src/playback.py`](src/playback.py).
 
 ### Out of Scope
 
-- Settings for list size, value range, or animation speed.
-- Comparison or swap counters, timing, and sound.
-- Running more than one algorithm at once.
+- Custom lists or value ranges.
+- Measured running time and sound.
+- Saving settings between runs.

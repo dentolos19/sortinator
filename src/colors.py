@@ -1,4 +1,17 @@
-BLACK = (0, 0, 0)
+# Surfaces
+BACKGROUND = (251, 248, 244)
+TRACK = (228, 223, 230)
+HOVER = (239, 235, 238)
+
+# Text and controls
+INK = (63, 58, 82)
+MUTED = (104, 96, 124)
+DISABLED = (163, 157, 173)
 WHITE = (255, 255, 255)
-RED = (255, 50, 50)
-GREEN = (50, 255, 50)
+
+# Bars
+BAR = (146, 138, 162)
+COMPARED = (255, 200, 87)
+MARKED = INK
+MOVED = (224, 82, 95)
+SETTLED = (29, 111, 149)

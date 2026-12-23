@@ -1,81 +1,166 @@
-import random
-from pathlib import Path
-
 import pygame
 
-import algorithms
-import colors
-from drawing import Drawing
+from algorithms import ALGORITHMS
+from drawing import MINIMUM_SIZE, ROOT, SIZE, Drawing, View
+from lists import ORDERS, SIZES, generate_list
+from playback import Playback, change_speed
 
-LIST_LENGTH = 200
-ALGORITHMS = (
-    (pygame.K_1, "Bubble Sort", algorithms.bubble_sort),
-    (pygame.K_2, "Insertion Sort", algorithms.insertion_sort),
-    (pygame.K_3, "Selection Sort", algorithms.selection_sort),
-    (pygame.K_4, "Heap Sort", algorithms.heap_sort),
-    (pygame.K_5, "Merge Sort", algorithms.merge_sort),
-    (pygame.K_6, "Quick Sort", algorithms.quick_sort),
-    (pygame.K_7, "Shell Sort", algorithms.shell_sort),
-)
+KEYS = {
+    pygame.K_SPACE: "toggle",
+    pygame.K_LEFT: "back",
+    pygame.K_RIGHT: "forward",
+    pygame.K_b: "restart",
+    pygame.K_c: "compare",
+    pygame.K_l: "order",
+    pygame.K_r: "shuffle",
+    pygame.K_LEFTBRACKET: "size down",
+    pygame.K_RIGHTBRACKET: "size up",
+    pygame.K_DOWN: "speed down",
+    pygame.K_UP: "speed up",
+} | {pygame.K_1 + index: f"algorithm {index}" for index in range(len(ALGORITHMS))}
+REPEATING = ("back", "forward")
+MODIFIERS = pygame.KMOD_ALT | pygame.KMOD_CTRL | pygame.KMOD_META
 
 
-def generate_list(length, minimum_value=0, maximum_value=100):
-    return [random.randint(minimum_value, maximum_value) for _ in range(length)]
+class App:
+    def __init__(self):
+        self.algorithm = ALGORITHMS[0]
+        self.chosen = {0, 1, 4, 5}
+        self.comparing = False
+        self.dragging = False
+        self.held = set()
+        self.order = ORDERS[0]
+        self.running = True
+        self.size = 50
+        self.speed = 60
+        self.shuffle()
+
+    @property
+    def view(self):
+        pointer = pygame.mouse.get_pos() if pygame.mouse.get_focused() else None
+        return View(
+            self.playback,
+            self.algorithm,
+            tuple(ALGORITHMS[index] for index in sorted(self.chosen)),
+            self.comparing,
+            self.speed,
+            self.size,
+            self.order,
+            pointer,
+        )
+
+    def shuffle(self):
+        self.values = generate_list(self.size, order=self.order)
+        self.reset()
+
+    def reset(self):
+        """Go back to the start of the same list with the current algorithms."""
+        if self.comparing:
+            algorithms = [ALGORITHMS[index] for index in sorted(self.chosen)]
+        else:
+            algorithms = [self.algorithm]
+        self.playback = Playback(algorithms, self.values)
+
+    def run(self, command):
+        name, _, argument = command.partition(" ")
+        direction = 1 if argument == "up" else -1
+
+        match name:
+            case "algorithm":
+                self.pick(int(argument))
+            case "back":
+                self.playback.step_back()
+            case "compare":
+                self.comparing = not self.comparing
+                self.reset()
+            case "forward":
+                self.playback.step_forward()
+            case "order":
+                index = (ORDERS.index(self.order) + 1) % len(ORDERS)
+                self.order = ORDERS[index]
+                self.shuffle()
+            case "restart":
+                self.playback.seek(0)
+            case "shuffle":
+                self.shuffle()
+            case "size":
+                index = SIZES.index(self.size) + direction
+                if 0 <= index < len(SIZES):
+                    self.size = SIZES[index]
+                    self.shuffle()
+            case "speed":
+                self.speed = change_speed(self.speed, direction)
+            case "toggle":
+                self.playback.toggle()
+
+    def pick(self, index):
+        if self.comparing:
+            self.chosen ^= {index}
+        else:
+            self.algorithm = ALGORITHMS[index]
+        self.reset()
+
+    def handle(self, event, drawing):
+        """Respond to an event and report if the window has to be redrawn."""
+        match event.type:
+            case pygame.QUIT:
+                self.running = False
+            case pygame.KEYDOWN:
+                command = KEYS.get(event.key)
+                if command is None or getattr(event, "mod", 0) & MODIFIERS:
+                    return False
+                if event.key in self.held and command not in REPEATING:
+                    return False
+                self.held.add(event.key)
+                self.run(command)
+            case pygame.KEYUP:
+                self.held.discard(event.key)
+                return False
+            case pygame.WINDOWFOCUSLOST:
+                self.held.clear()
+                self.dragging = False
+            case pygame.MOUSEBUTTONDOWN if event.button == 1:
+                if drawing.timeline.collidepoint(event.pos):
+                    self.dragging = True
+                    self.scrub(event.pos[0], drawing.timeline)
+                for control in drawing.controls:
+                    if control.rect.collidepoint(event.pos):
+                        self.run(control.command)
+                        break
+            case pygame.MOUSEBUTTONUP if event.button == 1:
+                self.dragging = False
+            case pygame.MOUSEMOTION if self.dragging:
+                self.scrub(event.pos[0], drawing.timeline)
+        return True
+
+    def scrub(self, x, timeline):
+        share = (x - timeline.x) / timeline.width
+        self.playback.seek(round(share * self.playback.total))
 
 
 def main():
     pygame.init()
-    pygame.display.set_caption("Sortinator")
-    pygame.display.set_icon(
-        pygame.image.load(Path(__file__).resolve().parent.parent / "icon.ico")
-    )
+    pygame.key.set_repeat(350, 40)
 
-    running = True
+    window = pygame.Window("Sortinator", SIZE, resizable=True)
+    window.minimum_size = MINIMUM_SIZE
+    window.set_icon(pygame.image.load(ROOT / "icon.ico"))
 
-    drawing = Drawing(800, 600)
-    drawing.set_list(generate_list(LIST_LENGTH))
+    app = App()
+    drawing = Drawing(window.get_surface())
+    clock = pygame.Clock()
+    changed = True
 
-    _, sorting_algorithm_name, sorting_algorithm = ALGORITHMS[0]
-    steps = None
+    while app.running:
+        if changed:
+            drawing.surface = window.get_surface()
+            drawing.draw(app.view)
+            window.flip()
 
-    clock = pygame.time.Clock()
-
-    while running:
-        clock.tick(60)
-
-        drawing.window.fill(colors.WHITE)
-        drawing.draw_text(f"Current Algorithm: {sorting_algorithm_name}")
-
-        # draw the next step of the sorting algorithm
-        # e.g. the green and red blocks which indicate the current comparison
-        color_blocks = None
-        if steps is not None:
-            color_blocks = next(steps, None)
-            if color_blocks is None:
-                steps = None
-        drawing.draw_list(color_blocks)
-
-        # update the display to show the overall changes
-        pygame.display.update()
-
+        seconds = min(clock.tick(60) / 1000, 0.1)
+        changed = app.playback.update(seconds, app.speed)
         for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_r:
-                    drawing.set_list(generate_list(LIST_LENGTH))
-                    steps = None
-                elif event.key == pygame.K_SPACE:
-                    if steps is None:
-                        steps = sorting_algorithm(drawing.list)
-                    else:
-                        steps = None
-                elif steps is None:
-                    for key, algorithm_name, algorithm in ALGORITHMS:
-                        if event.key == key:
-                            sorting_algorithm = algorithm
-                            sorting_algorithm_name = algorithm_name
-                            break
+            changed = app.handle(event, drawing) or changed
 
     pygame.quit()
 
