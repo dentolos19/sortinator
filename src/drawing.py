@@ -19,6 +19,7 @@ READABLE_SPEED = 2  # fastest speed at which each step's note can be read
 MARGIN = 28
 GAP = 8
 CONTROL_HEIGHT = 44
+KNOB_RADIUS = 8
 
 
 class Control(NamedTuple):
@@ -109,6 +110,11 @@ class Drawing:
 
     def _width(self, text: str, font: str = "body") -> int:
         return self.fonts[font].size(text)[0]
+
+    @property
+    def timeline_area(self) -> pygame.Rect:
+        """The timeline with room for its knob at either end."""
+        return self.timeline.inflate(2 * KNOB_RADIUS, 0)
 
     # Controls
 
@@ -269,7 +275,7 @@ class Drawing:
             )
             x = rect.right + GAP
 
-        done = min(int(playback.position), playback.total)
+        done = playback.operations
         total = f"{playback.total:,}"
         text = f"{done:,} of {total} operations"
         width = self._width(f"{total} of {total} operations")
@@ -291,7 +297,7 @@ class Drawing:
         )
         if playback.total:
             knob = (x + round(self.timeline.width * progress), row.centery)
-            pygame.draw.aacircle(self.surface, colors.INK, knob, 8)
+            pygame.draw.aacircle(self.surface, colors.INK, knob, KNOB_RADIUS)
 
     def _draw_track(self, rect: pygame.Rect, progress: float) -> None:
         pygame.draw.rect(self.surface, colors.TRACK, rect, border_radius=3)
@@ -541,7 +547,7 @@ class Drawing:
 
         # Highlighted bars come last so that sliding ones pass in front.
         for index in sorted(range(len(values)), key=lambda index: index in kinds):
-            offset = self._origin(step, index) - index
+            offset = lane.origin(index) - index
             left = chart.x + round((index + offset * (1 - _ease(lane.motion))) * pitch)
             right = left + max(
                 round((index + 1) * pitch) - round(index * pitch) - gap, 1
@@ -596,16 +602,6 @@ class Drawing:
         if step.marked is not None:
             kinds[step.marked] = "marked"
         return kinds
-
-    def _origin(self, step: Step | None, index: int) -> int:
-        """Where the bar at a position was before the current step."""
-        if step is None or step.action is Action.COMPARE:
-            return index
-        if step.action is Action.PLACE:
-            if index == step.first:
-                return step.second
-            return index - 1 if step.first < index <= step.second else index
-        return {step.first: step.second, step.second: step.first}.get(index, index)
 
     def _draw_bar(
         self, bar: pygame.Rect, color: tuple[int, int, int], radius: int

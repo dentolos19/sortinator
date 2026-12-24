@@ -11,7 +11,7 @@
 - The bars are the product, so everything around them stays quiet and only the bars use bright colors.
 - Color never carries meaning alone. Every kind of bar also has a shape or line under it, and the legend shows both.
 - Text that changes too fast to read is not shown. Above 2 operations per second, step notes wait until the sort is paused.
-- Bars slide to their new place only at 5 operations per second or slower, and when stepping.
+- Bars slide to their new place only at 5 operations per second or slower, and for a single step either way. Holding a step key moves them at once.
 
 ## Colors
 

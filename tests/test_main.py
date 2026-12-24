@@ -119,6 +119,13 @@ class MainTests(unittest.TestCase):
             self.assertEqual(self.lane.index, expected)
         self.assertTrue(self.app.playback.playing)
 
+    def test_bars_slide_only_for_single_steps(self):
+        event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT)
+        self.app.handle(event, self.drawing)
+        self.assertEqual(self.lane.motion, 0)
+        self.app.handle(event, self.drawing)
+        self.assertEqual(self.lane.motion, 1)
+
     def test_system_shortcuts_are_left_alone(self):
         self.press(pygame.K_c, mod=pygame.KMOD_LMETA)
         self.press(pygame.K_c, mod=pygame.KMOD_LCTRL)
@@ -135,6 +142,14 @@ class MainTests(unittest.TestCase):
         self.send_mouse(pygame.MOUSEBUTTONUP, (0, 0))
         self.send_mouse(pygame.MOUSEMOTION, timeline.center)
         self.assertEqual(self.lane.index, 0)
+
+    def test_the_whole_timeline_knob_can_be_grabbed(self):
+        self.drawing.draw(self.app.view)
+        timeline = self.drawing.timeline
+        for position in (timeline.x - 7, timeline.right + 7):
+            self.send_mouse(pygame.MOUSEBUTTONDOWN, (position, timeline.centery))
+            self.assertTrue(self.app.dragging)
+            self.send_mouse(pygame.MOUSEBUTTONUP, (0, 0))
 
     def test_sizes_stop_at_either_end(self):
         self.press(*[pygame.K_RIGHTBRACKET] * 9)

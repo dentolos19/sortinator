@@ -61,7 +61,7 @@ class App:
             algorithms = [self.algorithm]
         self.playback = Playback(algorithms, self.values)
 
-    def run(self, command):
+    def run(self, command, slides=True):
         name, _, argument = command.partition(" ")
         direction = 1 if argument == "up" else -1
 
@@ -69,12 +69,12 @@ class App:
             case "algorithm":
                 self.pick(int(argument))
             case "back":
-                self.playback.step_back()
+                self.playback.step_back(slides)
             case "compare":
                 self.comparing = not self.comparing
                 self.reset()
             case "forward":
-                self.playback.step_forward()
+                self.playback.step_forward(slides)
             case "order":
                 index = (ORDERS.index(self.order) + 1) % len(ORDERS)
                 self.order = ORDERS[index]
@@ -109,10 +109,12 @@ class App:
                 command = KEYS.get(event.key)
                 if command is None or getattr(event, "mod", 0) & MODIFIERS:
                     return False
-                if event.key in self.held and command not in REPEATING:
+                is_repeat = event.key in self.held
+                if is_repeat and command not in REPEATING:
                     return False
                 self.held.add(event.key)
-                self.run(command)
+                # Repeats come faster than bars can slide.
+                self.run(command, slides=not is_repeat)
             case pygame.KEYUP:
                 self.held.discard(event.key)
                 return False
@@ -120,7 +122,7 @@ class App:
                 self.held.clear()
                 self.dragging = False
             case pygame.MOUSEBUTTONDOWN if event.button == 1:
-                if drawing.timeline.collidepoint(event.pos):
+                if drawing.timeline_area.collidepoint(event.pos):
                     self.dragging = True
                     self.scrub(event.pos[0], drawing.timeline)
                 for control in drawing.controls:

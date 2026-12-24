@@ -33,6 +33,24 @@ class LaneTests(unittest.TestCase):
         counts = lane.comparisons, lane.swaps, lane.writes
         return lane.values.copy(), settled, counts, lane.step
 
+    def test_bars_slide_from_where_they_were(self):
+        values = random.Random(3).sample(range(20), 20)
+        for algorithm in ALGORITHMS:
+            with self.subTest(algorithm=algorithm.name):
+                playback = Playback([algorithm], values)
+                lane = playback.lanes[0]
+                while not playback.finished:
+                    self.check_origins(lane, playback.step_forward)
+                while playback.started:
+                    self.check_origins(lane, playback.step_back)
+
+    def check_origins(self, lane, move):
+        before = lane.values.copy()
+        move()
+        origins = [lane.origin(position) for position in range(len(before))]
+        self.assertEqual([before[origin] for origin in origins], lane.values)
+        self.assertEqual(lane.motion, 0)
+
     def test_final_places_are_shown_only_once_they_are_final(self):
         lane = Lane(BUBBLE, [3, 1, 2])
         self.assertEqual([lane.is_settled(index) for index in range(3)], [False] * 3)
@@ -93,6 +111,15 @@ class PlaybackTests(unittest.TestCase):
             self.assertEqual(lane.index, index)
         playback.step_back()
         self.assertEqual((lane.index, lane.values), (0, [4, 1, 3, 2]))
+
+    def test_operations_match_the_counters_after_every_step(self):
+        # A swap is two operations, so it used to end one short of the total.
+        playback = Playback([SELECTION], [2, 1])
+        lane = playback.lanes[0]
+        while not playback.finished:
+            playback.step_forward()
+            self.assertEqual(playback.operations, lane.comparisons + lane.writes)
+        self.assertEqual(playback.operations, playback.total)
 
     def test_only_the_lane_that_moved_slides(self):
         playback = Playback([BUBBLE, INSERTION], [2, 1])

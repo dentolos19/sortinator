@@ -89,6 +89,16 @@ class DrawingTests(unittest.TestCase):
             self.assertEqual(self.get_color(tallest, 150), color)
             self.assertEqual(self.get_color(400 - tallest, 150), colors.BACKGROUND)
 
+    def test_taken_back_bars_slide_too(self):
+        playback = Playback(ALGORITHMS[:1], [3, 1])
+        lane = playback.lanes[0]
+        playback.seek(2)
+        playback.step_back()
+        self.assertEqual((lane.values, lane.motion), ([3, 1], 0))
+        self.drawing.draw_bars(self.chart, lane)
+        self.assertEqual(self.get_color(275, 150), colors.COMPARED)
+        self.assertEqual(self.get_color(125, 150), colors.BACKGROUND)
+
     def test_controls_do_not_overlap_and_text_fits(self):
         values = [100] * 30 + [0] * 170
         for size in (MINIMUM_SIZE, SIZE, (1920, 1080)):

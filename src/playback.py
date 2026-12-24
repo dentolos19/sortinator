@@ -19,6 +19,7 @@ class Lane:
         self.values = values.copy()
         self.index = 0  # number of steps applied
         self.motion = 1.0  # how far the last step's bars have slid, up to 1
+        self.undone: Step | None = None  # the step that was just taken back, if any
         self.comparisons = 0
         self.swaps = 0
         self.writes = 0
@@ -69,12 +70,33 @@ class Lane:
             self._count(self._steps[self.index], 1)
             self._apply(self._steps[self.index])
             self.index += 1
+            self.undone = None
         while self.index > index:
             self.index -= 1
             self._count(self._steps[self.index], -1)
             self._undo(self._steps[self.index])
+            self.undone = self._steps[self.index]
 
         return moved
+
+    def origin(self, position: int) -> int:
+        """Where the bar at a position was before the last step, or before taking it back."""
+        step = self.undone or self.step
+        if step is None or step.action is Action.COMPARE:
+            return position
+        if step.action is not Action.PLACE:
+            ends = {step.first: step.second, step.second: step.first}
+            return ends.get(position, position)
+
+        # The placed value jumps from one end to the other, and the rest move along.
+        start, end = step.second, step.first
+        if self.undone:
+            start, end = end, start
+        if position == end:
+            return start
+        if min(start, end) <= position <= max(start, end):
+            return position + (1 if end > start else -1)
+        return position
 
     def _count(self, step: Step, direction: int) -> None:
         self.comparisons += step.action.comparisons * direction
@@ -120,6 +142,11 @@ class Playback:
     def started(self) -> bool:
         return any(lane.index for lane in self.lanes)
 
+    @property
+    def operations(self) -> int:
+        """Operations done by the lane that has done the most."""
+        return max((lane.operations for lane in self.lanes), default=0)
+
     def place(self, lane: Lane) -> int:
         """A lane's place by operations needed, where equal lanes share a place."""
         return 1 + sum(other.total < lane.total for other in self.lanes)
@@ -154,14 +181,14 @@ class Playback:
         self.position = min(max(position, 0), self.total)
         self._move(slides)
 
-    def step_forward(self) -> None:
+    def step_forward(self, slides: bool = True) -> None:
         starts = [lane.next_start for lane in self.lanes if lane.next_start is not None]
         self.playing = False
         if starts:
             self._motion_seconds = MOTION_SECONDS
-            self.seek(min(starts) + 1, slides=True)
+            self.seek(min(starts) + 1, slides)
 
-    def step_back(self) -> None:
+    def step_back(self, slides: bool = True) -> None:
         starts = [
             lane.previous_start
             for lane in self.lanes
@@ -169,7 +196,8 @@ class Playback:
         ]
         self.playing = False
         if starts:
-            self.seek(max(starts))
+            self._motion_seconds = MOTION_SECONDS
+            self.seek(max(starts), slides)
 
     def _move(self, slides: bool) -> None:
         for lane in self.lanes:
