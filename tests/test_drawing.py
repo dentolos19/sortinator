@@ -1,3 +1,4 @@
+import itertools
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +7,7 @@ import support  # noqa: F401 - Prepares the import path and the display.
 
 import colors
 from algorithms import ALGORITHMS
+from canvas import Canvas
 from drawing import MINIMUM_SIZE, SIZE, Drawing, View
 from lists import ORDERS
 from playback import Lane, Playback
@@ -16,11 +18,11 @@ class DrawingTests(unittest.TestCase):
         pygame.init()
         self.addCleanup(pygame.quit)
         self.drawing = Drawing(pygame.Surface(SIZE))
-        self.drawing.surface.fill(colors.BACKGROUND)
+        self.drawing.canvas.surface.fill(colors.BACKGROUND)
         self.chart = pygame.Rect(50, 100, 300, 200)
 
     def get_color(self, x, y):
-        return tuple(self.drawing.surface.get_at((x, y)))[:3]
+        return tuple(self.drawing.canvas.surface.get_at((x, y)))[:3]
 
     def get_view(self, algorithms=ALGORITHMS[:1], values=(3, 1, 2), **changes):
         view = View(
@@ -37,7 +39,7 @@ class DrawingTests(unittest.TestCase):
     def test_empty_list_draws_nothing(self):
         self.drawing.draw_bars(self.chart, Lane(ALGORITHMS[0], []))
         blank = pygame.mask.from_threshold(
-            self.drawing.surface, colors.BACKGROUND, (1, 1, 1)
+            self.drawing.canvas.surface, colors.BACKGROUND, (1, 1, 1)
         )
         self.assertEqual(blank.count(), SIZE[0] * SIZE[1])
         self.drawing.draw(self.get_view(values=()))
@@ -64,7 +66,7 @@ class DrawingTests(unittest.TestCase):
         )
         for operations, bars in expected:
             lane.move_to(operations)
-            self.drawing.surface.fill(colors.BACKGROUND)
+            self.drawing.canvas.surface.fill(colors.BACKGROUND)
             self.drawing.draw_bars(self.chart, lane)
             drawn = [self.get_color(x, 290) for x in (100, 200, 300)]
             self.assertEqual(drawn, bars)
@@ -84,7 +86,7 @@ class DrawingTests(unittest.TestCase):
             (1, 275, colors.SETTLED),
         ):
             lane.motion = motion
-            self.drawing.surface.fill(colors.BACKGROUND)
+            self.drawing.canvas.surface.fill(colors.BACKGROUND)
             self.drawing.draw_bars(self.chart, lane)
             self.assertEqual(self.get_color(tallest, 150), color)
             self.assertEqual(self.get_color(400 - tallest, 150), colors.BACKGROUND)
@@ -99,9 +101,50 @@ class DrawingTests(unittest.TestCase):
         self.assertEqual(self.get_color(275, 150), colors.COMPARED)
         self.assertEqual(self.get_color(125, 150), colors.BACKGROUND)
 
+    def test_the_shortest_bar_is_solid(self):
+        chart = pygame.Rect(50, 100, 60, 90)
+        self.drawing.draw_bars(chart, Lane(ALGORITHMS[0], [0, 100]))
+        for x in (50, 63, 76):
+            self.assertEqual(self.get_color(x, chart.bottom - 1), colors.BAR)
+        self.assertEqual(self.get_color(63, chart.bottom - 3), colors.BAR)
+
+    def test_highlighted_bars_show_their_values_when_there_is_time_to_read(self):
+        view = self.get_view(values=[*range(50, 0, -1)])
+        view.playback.seek(1)
+        self.assertLessEqual({"50", "49"}, self.get_texts(view))
+        self.assertNotIn("48", self.get_texts(view))
+        view.playback.playing = True
+        self.assertFalse({"50", "49"} & self.get_texts(view))
+
+    def get_texts(self, view):
+        with patch.object(
+            Canvas, "text", autospec=True, side_effect=Canvas.text
+        ) as text:
+            self.drawing.draw(view)
+        return {call.args[1] for call in text.call_args_list}
+
+    def test_high_density_keeps_the_layout(self):
+        view = self.get_view()
+        self.drawing.draw(view)
+        controls, timeline = self.drawing.controls, self.drawing.timeline
+        for scale in (1.5, 2):
+            size = [round(length * scale) for length in SIZE]
+            self.drawing.canvas.use(pygame.Surface(size), scale)
+            self.drawing.draw(view)
+            for before, after in zip(controls, self.drawing.controls, strict=True):
+                self.assertEqual(before.command, after.command)
+                # Text can be a point wider or narrower at another size.
+                for a, b in zip(before.rect, after.rect):
+                    self.assertAlmostEqual(a, b, delta=8)
+            self.assertEqual(self.drawing.timeline.y, timeline.y)
+            x, y = (round(length * scale) for length in controls[0].rect.midtop)
+            self.assertEqual(self.get_color(x, y + 2), colors.INK)
+
     def test_controls_do_not_overlap_and_text_fits(self):
-        values = [100] * 30 + [0] * 170
-        for size in (MINIMUM_SIZE, SIZE, (1920, 1080)):
+        for size, length in itertools.product(
+            (MINIMUM_SIZE, SIZE, (1920, 1080)), (50, 200)
+        ):
+            values = [100] * 30 + [0] * (length - 30)
             for index, algorithm in enumerate(ALGORITHMS):
                 for comparing in (False, True):
                     lanes = ALGORITHMS[: index + 1] if comparing else [algorithm]
@@ -112,7 +155,7 @@ class DrawingTests(unittest.TestCase):
                         chosen=tuple(lanes),
                         comparing=comparing,
                         speed=3000,
-                        size=200,
+                        size=length,
                         order="Nearly sorted",
                     )
                     for share in (0, 0.5, 1):
@@ -122,15 +165,15 @@ class DrawingTests(unittest.TestCase):
 
     def check_layout(self, size, view):
         texts = []
-        draw_text = Drawing.text
+        draw_text = Canvas.text
 
-        def record(drawing, text, *args, **kwargs):
-            rect = draw_text(drawing, text, *args, **kwargs)
+        def record(canvas, text, *args, **kwargs):
+            rect = draw_text(canvas, text, *args, **kwargs)
             texts.append((text, rect))
             return rect
 
-        self.drawing.surface = pygame.Surface(size)
-        with patch.object(Drawing, "text", record):
+        self.drawing.canvas.use(pygame.Surface(size), 1)
+        with patch.object(Canvas, "text", record):
             self.drawing.draw(view)
 
         window = pygame.Rect((0, 0), size)

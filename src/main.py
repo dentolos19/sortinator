@@ -1,7 +1,8 @@
 import pygame
 
 from algorithms import ALGORITHMS
-from drawing import MINIMUM_SIZE, ROOT, SIZE, Drawing, View
+from canvas import ROOT
+from drawing import MINIMUM_SIZE, SIZE, Drawing, View
 from lists import ORDERS, SIZES, generate_list
 from playback import Playback, change_speed
 
@@ -47,6 +48,7 @@ class App:
             self.size,
             self.order,
             pointer,
+            self.dragging,
         )
 
     def shuffle(self):
@@ -140,22 +142,28 @@ class App:
         self.playback.seek(round(share * self.playback.total))
 
 
+def get_target(window):
+    """The window's surface and its pixels per point, which can change between displays."""
+    surface = window.get_surface()
+    return surface, surface.width / window.size[0]
+
+
 def main():
     pygame.init()
     pygame.key.set_repeat(350, 40)
 
-    window = pygame.Window("Sortinator", SIZE, resizable=True)
+    window = pygame.Window("Sortinator", SIZE, allow_high_dpi=True, resizable=True)
     window.minimum_size = MINIMUM_SIZE
     window.set_icon(pygame.image.load(ROOT / "icon.ico"))
 
     app = App()
-    drawing = Drawing(window.get_surface())
+    drawing = Drawing(*get_target(window))
     clock = pygame.Clock()
     changed = True
 
     while app.running:
         if changed:
-            drawing.surface = window.get_surface()
+            drawing.canvas.use(*get_target(window))
             drawing.draw(app.view)
             window.flip()
 

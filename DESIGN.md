@@ -3,7 +3,8 @@
 ## Framework
 
 - The interface is a single resizable pygame-ce window titled `Sortinator` with [`icon.ico`](icon.ico) as its icon. It opens at 1120 × 760 and shrinks to 900 × 640.
-- [`src/drawing.py`](src/drawing.py) draws everything, including the controls, with `pygame.draw`; there are no widgets or other UI libraries.
+- [`src/drawing.py`](src/drawing.py) lays out everything, including the controls, and [`src/canvas.py`](src/canvas.py) draws the shapes and text. There are no widgets or other UI libraries.
+- Every size is in points. On a high-density display, a point covers several pixels, so text and edges stay sharp at the same size.
 - `Drawing.draw` takes a `View` and only draws. It keeps the clickable areas in `controls` for [`src/main.py`](src/main.py) to use.
 
 ## Principles
@@ -52,13 +53,14 @@ Colors are RGB tuples in [`src/colors.py`](src/colors.py), taken from the banner
 
 ## Layout
 
-- The margin is 28 pixels, and everything aligns to it on both sides.
+- The margin is 28 points, and everything aligns to it on both sides.
 - From top to bottom: algorithm buttons, name with facts and counters, current step with the legend, bars, playback controls, and list controls.
-- Bars fill the width and scale between the list's minimum and maximum values. They show their values when each one has room.
+- Bars fill the width and scale between the list's minimum and maximum values. The shortest is 3 points tall. They show their values when each one has room. With narrower bars, only the highlighted ones do, when there is time to read them.
 - A bracket under the bars spans the part of the list being worked on and names it.
 - While comparing, two to seven charts share a grid. The line under each chart uses one scale for all of them, so its length is the sort's total work.
 
 ## Controls
 
-- Every control is at least 44 pixels tall and shows its shortcut key.
+- Every control is at least 44 points tall. Every button shows its shortcut key.
+- The timeline's knob grows under the pointer and while it is dragged.
 - Buttons have default, hover, selected, and disabled looks. Unavailable actions stay visible and disabled.

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pygame
 import support  # noqa: F401 - Prepares the import path and the display.
@@ -125,6 +125,11 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.lane.motion, 0)
         self.app.handle(event, self.drawing)
         self.assertEqual(self.lane.motion, 1)
+
+    def test_high_density_windows_draw_every_pixel(self):
+        surface = pygame.Surface((SIZE[0] * 2, SIZE[1] * 2))
+        window = Mock(size=SIZE, get_surface=lambda: surface)
+        self.assertEqual(main.get_target(window), (surface, 2))
 
     def test_system_shortcuts_are_left_alone(self):
         self.press(pygame.K_c, mod=pygame.KMOD_LMETA)

@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-from pathlib import Path
+from collections.abc import Container
 from typing import NamedTuple
 
 import pygame
 
 import colors
 from algorithms import ALGORITHMS, Action, Algorithm, Step
+from canvas import Canvas, Color
 from lists import SIZES
 from playback import SPEEDS, Lane, Playback
 
-ROOT = Path(__file__).resolve().parent.parent
-FONTS = ROOT / "assets" / "fonts"
 SIZE = (1120, 760)
 MINIMUM_SIZE = (900, 640)
 READABLE_SPEED = 2  # fastest speed at which each step's note can be read
@@ -20,6 +19,7 @@ MARGIN = 28
 GAP = 8
 CONTROL_HEIGHT = 44
 KNOB_RADIUS = 8
+SHORTEST_BAR = 3
 
 
 class Control(NamedTuple):
@@ -40,34 +40,22 @@ class View(NamedTuple):
     size: int
     order: str
     pointer: tuple[int, int] | None = None
+    scrubbing: bool = False  # whether the timeline is being dragged
 
 
 class Drawing:
-    def __init__(self, surface: pygame.Surface):
-        self.surface = surface
+    def __init__(self, surface: pygame.Surface, scale: float = 1):
+        self.canvas = Canvas(surface, scale)
         self.controls: list[Control] = []
         self.timeline = pygame.Rect(0, 0, 0, 0)
-        self.fonts = {
-            name: pygame.font.Font(FONTS / f"NotoSans-{weight}.ttf", size)
-            for name, weight, size in (
-                ("title", "Bold", 28),
-                ("number", "Bold", 24),
-                ("heading", "Bold", 16),
-                ("body", "Medium", 15),
-                ("label", "Medium", 13),
-                ("key", "Medium", 11),
-            )
-        }
 
     def draw(self, view: View) -> None:
         self.controls = []
         self.view = view
-        self.width, self.height = self.surface.get_size()
-        self.surface.fill(colors.BACKGROUND)
+        self.canvas.surface.fill(colors.BACKGROUND)
 
-        content = pygame.Rect(
-            MARGIN, 20, self.width - 2 * MARGIN, max(self.height - 40, 1)
-        )
+        width, height = self.canvas.size
+        content = pygame.Rect(MARGIN, 20, width - 2 * MARGIN, max(height - 40, 1))
         self._draw_tabs(content)
         list_row = pygame.Rect(
             content.x, content.bottom - CONTROL_HEIGHT, content.width, CONTROL_HEIGHT
@@ -82,34 +70,6 @@ class Drawing:
             self._draw_comparison(area)
         else:
             self._draw_single(area)
-
-    # Text
-
-    def text(
-        self,
-        text: str,
-        position: tuple[int, int],
-        font: str = "body",
-        color: tuple[int, int, int] = colors.INK,
-        align: str = "left",
-    ) -> pygame.Rect:
-        """Draw text with its top at the position, and return where it went."""
-        rendered = self.fonts[font].render(text, True, color)
-        rect = rendered.get_rect()
-        x, y = position
-        rect.topleft = (
-            {
-                "left": x,
-                "center": x - rect.width // 2,
-                "right": x - rect.width,
-            }[align],
-            y,
-        )
-        self.surface.blit(rendered, rect)
-        return rect
-
-    def _width(self, text: str, font: str = "body") -> int:
-        return self.fonts[font].size(text)[0]
 
     @property
     def timeline_area(self) -> pygame.Rect:
@@ -137,24 +97,30 @@ class Drawing:
 
         if selected:
             fill = colors.MUTED if hovered else colors.INK
-            pygame.draw.rect(self.surface, fill, rect, border_radius=8)
+            self.canvas.box(fill, rect, 8)
             color = colors.WHITE
         elif included:
             fill = colors.HOVER if hovered else colors.TRACK
-            pygame.draw.rect(self.surface, fill, rect, border_radius=8)
-            pygame.draw.rect(self.surface, colors.INK, rect, 2, border_radius=8)
+            self.canvas.box(fill, rect, 8)
+            self.canvas.box(colors.INK, rect, 8, border=2)
         else:
             if hovered:
-                pygame.draw.rect(self.surface, colors.HOVER, rect, border_radius=8)
+                self.canvas.box(colors.HOVER, rect, 8)
             if outlined:
                 border = colors.INK if hovered else colors.TRACK
-                pygame.draw.rect(self.surface, border, rect, 1, border_radius=8)
+                self.canvas.box(border, rect, 8, border=1)
 
         is_arrow = key in ("Left", "Right", "Up", "Down")
         key_width = 0
         if key:
-            key_width = 18 if is_arrow else max(self._width(key, "key") + 10, 18)
-        widths = [16 if icon else 0, self._width(label) if label else 0, key_width]
+            key_width = (
+                18 if is_arrow else max(self.canvas.measure(key, "key") + 10, 18)
+            )
+        widths = [
+            16 if icon else 0,
+            self.canvas.measure(label) if label else 0,
+            key_width,
+        ]
         used = [width for width in widths if width]
         x = rect.centerx - (sum(used) + GAP * (len(used) - 1)) // 2
 
@@ -162,19 +128,19 @@ class Drawing:
             self._icon(icon, (x + 8, rect.centery), color)
             x += widths[0] + GAP
         if label:
-            height = self.fonts["body"].get_height()
-            self.text(label, (x, rect.centery - height // 2), color=color)
+            height = self.canvas.get_height("body")
+            self.canvas.text(label, (x, rect.centery - height // 2), color=color)
             x += widths[1] + GAP
         if key:
             box = pygame.Rect(x, rect.centery - 9, key_width, 18)
             quiet = colors.WHITE if selected else colors.MUTED
             quiet = quiet if enabled else colors.DISABLED
-            pygame.draw.rect(self.surface, quiet, box, 1, border_radius=4)
+            self.canvas.box(quiet, box, 4, border=1)
             if is_arrow:
                 self._icon(key, box.center, quiet)
             else:
-                height = self.fonts["key"].get_height()
-                self.text(
+                height = self.canvas.get_height("key")
+                self.canvas.text(
                     key,
                     (box.centerx, box.centery - height // 2),
                     "key",
@@ -185,9 +151,7 @@ class Drawing:
         if enabled:
             self.controls.append(Control(rect, command))
 
-    def _icon(
-        self, name: str, center: tuple[int, int], color: tuple[int, int, int]
-    ) -> None:
+    def _icon(self, name: str, center: tuple[int, int], color: Color) -> None:
         x, y = center
         rects: tuple[tuple[int, int, int, int], ...] = ()
         points: tuple[tuple[int, int], ...] = ()
@@ -217,9 +181,9 @@ class Drawing:
                 points = ((x - 4, y - 2), (x + 4, y - 2), (x, y + 3))
 
         for rect in rects:
-            pygame.draw.rect(self.surface, color, rect)
+            self.canvas.box(color, pygame.Rect(rect))
         if points:
-            pygame.draw.polygon(self.surface, color, points)
+            self.canvas.polygon(color, points)
 
     def _draw_tabs(self, content: pygame.Rect) -> None:
         view = self.view
@@ -227,13 +191,16 @@ class Drawing:
         available = content.width - compare_width - 16
         labels = [algorithm.name.removesuffix(" Sort") for algorithm in ALGORITHMS]
         spacing = 4
-        used = sum(self._width(label) + GAP + 18 + spacing for label in labels)
+        used = sum(self.canvas.measure(label) + GAP + 18 + spacing for label in labels)
         padding = min((available - used) // len(labels), 28)
 
         x = content.x
         for index, (label, algorithm) in enumerate(zip(labels, ALGORITHMS)):
             rect = pygame.Rect(
-                x, content.y, self._width(label) + GAP + 18 + padding, CONTROL_HEIGHT
+                x,
+                content.y,
+                self.canvas.measure(label) + GAP + 18 + padding,
+                CONTROL_HEIGHT,
             )
             self._button(
                 rect,
@@ -278,9 +245,9 @@ class Drawing:
         done = playback.operations
         total = f"{playback.total:,}"
         text = f"{done:,} of {total} operations"
-        width = self._width(f"{total} of {total} operations")
-        height = self.fonts["body"].get_height()
-        self.text(
+        width = self.canvas.measure(f"{total} of {total} operations")
+        height = self.canvas.get_height("body")
+        self.canvas.text(
             text,
             (row.right, row.centery - height // 2),
             color=colors.MUTED,
@@ -296,21 +263,25 @@ class Drawing:
             pygame.Rect(x, row.centery - 3, self.timeline.width, 6), progress
         )
         if playback.total:
-            knob = (x + round(self.timeline.width * progress), row.centery)
-            pygame.draw.aacircle(self.surface, colors.INK, knob, KNOB_RADIUS)
+            knob = (x + self.timeline.width * progress, row.centery)
+            pointer = self.view.pointer
+            active = self.view.scrubbing or (
+                pointer is not None and self.timeline_area.collidepoint(pointer)
+            )
+            self.canvas.circle(colors.INK, knob, KNOB_RADIUS + (2 if active else 0))
 
     def _draw_track(self, rect: pygame.Rect, progress: float) -> None:
-        pygame.draw.rect(self.surface, colors.TRACK, rect, border_radius=3)
+        self.canvas.box(colors.TRACK, rect, 3)
         filled = rect.copy()
         filled.width = round(rect.width * progress)
         if filled.width:
-            pygame.draw.rect(self.surface, colors.INK, filled, border_radius=3)
+            self.canvas.box(colors.INK, filled, 3)
 
     def _draw_list_row(self, row: pygame.Rect) -> None:
         view = self.view
         rect = pygame.Rect(row.x, row.y, 116, row.height)
         self._button(rect, "shuffle", "New list", key="R")
-        rect = pygame.Rect(rect.right + GAP, row.y, 212, row.height)
+        rect = pygame.Rect(rect.right + GAP, row.y, 200, row.height)
         self._button(rect, "order", f"Order: {view.order}", key="L")
         self._draw_stepper(
             rect.right + 24,
@@ -323,11 +294,11 @@ class Drawing:
             SIZES,
         )
         self._draw_stepper(
-            row.right - 248,
+            row.right - 264,
             row,
             "speed",
-            f"{view.speed:,} per second",
-            132,
+            f"{view.speed:,} operation{'' if view.speed == 1 else 's'}/s",
+            148,
             ("Down", "Up"),
             view.speed,
             SPEEDS,
@@ -357,8 +328,8 @@ class Drawing:
         self._button(
             more, f"{command} up", icon="more", key=keys[1], enabled=value < choices[-1]
         )
-        height = self.fonts["body"].get_height()
-        self.text(
+        height = self.canvas.get_height("body")
+        self.canvas.text(
             label,
             (x + width // 2, row.centery - height // 2),
             align="center",
@@ -371,8 +342,8 @@ class Drawing:
         lane = view.playback.lanes[0]
         algorithm = lane.algorithm
 
-        self.text(algorithm.name, (area.x, area.y - 4), "title")
-        self.text(algorithm.summary, (area.x, area.y + 36), color=colors.MUTED)
+        self.canvas.text(algorithm.name, (area.x, area.y - 4), "title")
+        self.canvas.text(algorithm.summary, (area.x, area.y + 36), color=colors.MUTED)
         x = area.x
         facts = (
             ("Average", algorithm.average),
@@ -387,8 +358,11 @@ class Drawing:
             ("In place", "Yes" if algorithm.in_place else "No, uses a second list"),
         )
         for label, value in facts:
-            x = self.text(label, (x, area.y + 64), "label", colors.MUTED).right + 6
-            x = self.text(value, (x, area.y + 64), "label").right + 20
+            x = (
+                self.canvas.text(label, (x, area.y + 64), "label", colors.MUTED).right
+                + 6
+            )
+            x = self.canvas.text(value, (x, area.y + 64), "label").right + 20
 
         x = area.right
         for label, value in (
@@ -396,18 +370,20 @@ class Drawing:
             ("Swaps", lane.swaps),
             ("Comparisons", lane.comparisons),
         ):
-            number = self.text(f"{value:,}", (x, area.y - 2), "number", align="right")
-            name = self.text(
+            number = self.canvas.text(
+                f"{value:,}", (x, area.y - 2), "number", align="right"
+            )
+            name = self.canvas.text(
                 label, (x, area.y + 34), "label", colors.MUTED, align="right"
             )
             x = min(number.left, name.left, x - 64) - 24
 
         y = area.y + 100
         self._draw_legend(area.right, y, algorithm.marked_name)
-        self.text(self._note(lane), (area.x, y))
+        self.canvas.text(self._note(lane), (area.x, y))
 
         chart = pygame.Rect(
-            area.x, y + 36, area.width, max(area.bottom - 50 - (y + 36), 1)
+            area.x, y + 36, area.width, max(area.bottom - 54 - (y + 36), 1)
         )
         self.draw_bars(chart, lane, detailed=True)
 
@@ -438,29 +414,34 @@ class Drawing:
             entries.insert(1, (marked_name, colors.MARKED, "marked"))
 
         for label, color, shape in entries:
-            rect = self.text(label, (right, y + 1), "label", colors.MUTED, "right")
+            rect = self.canvas.text(
+                label, (right, y + 1), "label", colors.MUTED, "right"
+            )
             swatch = pygame.Rect(rect.left - 18, y + 1, 12, 12)
             self._draw_bar(swatch, color, 3)
             if shape:
                 self._draw_marker(shape, (swatch.centerx, swatch.bottom + 2), 10)
             else:
-                pygame.draw.rect(
-                    self.surface, color, (swatch.x - 2, swatch.bottom + 2, 16, 3)
-                )
+                line = pygame.Rect(swatch.x - 2, swatch.bottom + 2, 16, 3)
+                self.canvas.box(color, line)
             right = swatch.left - 20
 
     # Several algorithms
 
     def _draw_comparison(self, area: pygame.Rect) -> None:
         playback = self.view.playback
-        self.text("Compare", (area.x, area.y - 4), "title")
-        self.text(self._comparison_note(), (area.x, area.y + 36), color=colors.MUTED)
+        self.canvas.text("Compare", (area.x, area.y - 4), "title")
+        has_result = playback.finished and playback.started
+        note_color = colors.INK if has_result else colors.MUTED
+        self.canvas.text(
+            self._comparison_note(), (area.x, area.y + 36), color=note_color
+        )
         self._draw_legend(area.right, area.y + 6, "Key value")
 
         grid = pygame.Rect(area.x, area.y + 76, area.width, max(area.height - 76, 1))
         count = len(playback.lanes)
         if not count:
-            self.text(
+            self.canvas.text(
                 "Pick algorithms at the top to compare them.",
                 grid.center,
                 align="center",
@@ -497,15 +478,18 @@ class Drawing:
 
     def _draw_panel(self, panel: pygame.Rect, lane: Lane) -> None:
         playback = self.view.playback
-        name = self.text(lane.algorithm.name, panel.topleft, "heading")
+        name = self.canvas.text(lane.algorithm.name, panel.topleft, "heading")
         count = f"{lane.operations:,}"
         if lane.finished:
             place = playback.place(lane)
             suffix = {1: "st", 2: "nd", 3: "rd"}.get(place, "th")
             count = f"{place}{suffix}, {count}"
-        if self._width(f"{count} operations", "label") < panel.right - name.right - GAP:
+        if (
+            self.canvas.measure(f"{count} operations", "label")
+            < panel.right - name.right - GAP
+        ):
             count += " operations"
-        self.text(
+        self.canvas.text(
             count,
             (panel.right, panel.y + 2),
             "label",
@@ -536,60 +520,75 @@ class Drawing:
 
         # The last step stays visible until its bars have slid into place.
         step = None if lane.finished and lane.motion == 1 else lane.step
+        snap = self.canvas.snap
         lowest, highest = min(values), max(values)
         pitch = chart.width / len(values)
         gap = 3 if pitch >= 12 else 1 if pitch >= 3 else 0
-        has_labels = detailed and pitch >= self._width("100", "label") + 6
-        height = max(chart.height - (22 if has_labels else 0), 1)
+        height = max(chart.height - (22 if detailed else 0), 1)
         radius = 3 if pitch >= 14 else 2 if pitch >= 8 else 0
         unit = height / (highest - lowest + 1)
         kinds = self._kinds(step)
+        labeled = self._get_labeled(len(values), pitch, kinds) if detailed else ()
+        labels: list[pygame.Rect] = []
 
         # Highlighted bars come last so that sliding ones pass in front.
         for index in sorted(range(len(values)), key=lambda index: index in kinds):
             offset = lane.origin(index) - index
-            left = chart.x + round((index + offset * (1 - _ease(lane.motion))) * pitch)
-            right = left + max(
-                round((index + 1) * pitch) - round(index * pitch) - gap, 1
+            left = chart.x + snap((index + offset * (1 - _ease(lane.motion))) * pitch)
+            width = max(
+                snap((index + 1) * pitch) - snap(index * pitch) - gap,
+                1 / self.canvas.scale,
             )
-            bar_height = max(round((values[index] - lowest + 1) * unit), 1)
-            bar = pygame.Rect(left, chart.bottom - bar_height, right - left, bar_height)
+            bar_height = max(snap((values[index] - lowest + 1) * unit), SHORTEST_BAR)
+            bar = pygame.FRect(left, chart.bottom - bar_height, width, bar_height)
             kind = kinds.get(index)
             settled = lane.is_settled(index)
             self._draw_bar(bar, _color(kind, settled), radius)
 
             if settled:
-                pygame.draw.rect(
-                    self.surface,
-                    colors.SETTLED,
-                    (left, chart.bottom + 3, bar.width + gap, 3),
-                )
+                line = pygame.FRect(left, chart.bottom + 3, width + gap, 3)
+                self.canvas.box(colors.SETTLED, line)
             if kind:
-                size = min(max(bar.width, 6), 12)
-                y = chart.bottom + (8 if settled else 4)
-                self._draw_marker(kind, (bar.centerx, y), size)
-            if has_labels:
-                self.text(
-                    str(values[index]),
-                    (bar.centerx, bar.y - 20),
-                    "label",
-                    colors.INK if kind else colors.MUTED,
-                    "center",
-                )
+                size = min(max(int(width), 6), 12)
+                self._draw_marker(kind, (bar.centerx, chart.bottom + 8), size)
+            if index in labeled:
+                text = str(values[index])
+                label = pygame.Rect(0, 0, self.canvas.measure(text, "label"), 18)
+                label.midtop = round(bar.centerx), round(bar.y) - 20
+                if label.collidelist(labels) == -1:
+                    color = colors.INK if kind else colors.MUTED
+                    self.canvas.text(text, label.topleft, "label", color)
+                    labels.append(label)
 
         if detailed and step and step.area:
-            left = chart.x + round(step.area.start * pitch)
-            right = chart.x + round(step.area.stop * pitch) - gap
-            y = chart.bottom + 26
-            pygame.draw.rect(self.surface, colors.MUTED, (left, y, right - left, 2))
-            for x in (left, right - 2):
-                pygame.draw.rect(self.surface, colors.MUTED, (x, y - 4, 2, 5))
-            # The label follows the area only when it moves slowly enough to read.
-            if self._is_readable:
-                left = min(left, chart.right - self._width(step.area_name, "label"))
-            else:
-                left = chart.x
-            self.text(step.area_name, (left, y + 6), "label", colors.MUTED)
+            self._draw_area(chart, step, pitch, gap)
+
+    def _get_labeled(
+        self, count: int, pitch: float, kinds: dict[int, str]
+    ) -> Container[int]:
+        """The positions that show their values: all with room, or the highlighted ones."""
+        if pitch >= self.canvas.measure("100", "label") + 6:
+            return range(count)
+        if self._is_readable and pitch >= self.canvas.measure("00", "label") + 2:
+            return kinds
+        return ()
+
+    def _draw_area(
+        self, chart: pygame.Rect, step: Step, pitch: float, gap: int
+    ) -> None:
+        """Draw a bracket under the part of the list being worked on, and name it."""
+        left = chart.x + round(step.area.start * pitch)
+        right = chart.x + round(step.area.stop * pitch) - gap
+        y = chart.bottom + 28
+        self.canvas.box(colors.MUTED, pygame.Rect(left, y, right - left, 2))
+        for x in (left, right - 2):
+            self.canvas.box(colors.MUTED, pygame.Rect(x, y - 4, 2, 5))
+        # The label follows the area only when it moves slowly enough to read.
+        if self._is_readable:
+            left = min(left, chart.right - self.canvas.measure(step.area_name, "label"))
+        else:
+            left = chart.x
+        self.canvas.text(step.area_name, (left, y + 6), "label", colors.MUTED)
 
     def _kinds(self, step: Step | None) -> dict[int, str]:
         """The highlighted positions, where a marked value keeps its own color."""
@@ -604,38 +603,30 @@ class Drawing:
         return kinds
 
     def _draw_bar(
-        self, bar: pygame.Rect, color: tuple[int, int, int], radius: int
+        self, bar: pygame.Rect | pygame.FRect, color: Color, radius: int
     ) -> None:
-        corners = {"border_top_left_radius": radius, "border_top_right_radius": radius}
-        pygame.draw.rect(self.surface, color, bar, **corners)
+        self.canvas.box(color, bar, radius, round_bottom=False)
         # Yellow is too light on its own, so an outline keeps its edge clear.
         if color == colors.COMPARED and bar.width >= 5:
             width = 2 if bar.width >= 12 else 1
-            pygame.draw.rect(self.surface, colors.INK, bar, width, **corners)
+            self.canvas.box(colors.INK, bar, radius, width, round_bottom=False)
 
-    def _draw_marker(self, kind: str, top: tuple[int, int], size: int) -> None:
+    def _draw_marker(self, kind: str, top: tuple[float, float], size: int) -> None:
         """Draw a shape per kind, so the kinds differ without their colors."""
         x, y = top
         half = size // 2
+        triangle = ((x, y), (x - half, y + size), (x + half, y + size))
+        diamond = ((x, y), (x + half, y + half), (x, y + size), (x - half, y + half))
         match kind:
             case "compared":
-                points = ((x, y), (x - half, y + size), (x + half, y + size))
-                pygame.draw.polygon(self.surface, colors.COMPARED, points)
-                pygame.draw.aalines(self.surface, colors.INK, True, points)
+                self.canvas.polygon(colors.COMPARED, triangle, colors.INK)
             case "moved":
-                points = ((x, y), (x - half, y + size), (x + half, y + size))
-                pygame.draw.polygon(self.surface, colors.MOVED, points)
+                self.canvas.polygon(colors.MOVED, triangle)
             case "marked":
-                points = (
-                    (x, y),
-                    (x + half, y + half),
-                    (x, y + size),
-                    (x - half, y + half),
-                )
-                pygame.draw.polygon(self.surface, colors.MARKED, points)
+                self.canvas.polygon(colors.MARKED, diamond)
 
 
-def _color(kind: str | None, settled: bool) -> tuple[int, int, int]:
+def _color(kind: str | None, settled: bool) -> Color:
     if kind is None:
         return colors.SETTLED if settled else colors.BAR
     return {
