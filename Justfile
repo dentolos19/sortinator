@@ -5,9 +5,7 @@ set dotenv-override
 environment := ""
 dotenv_file := if environment == "" { ".env" } else { ".env." + environment }
 
-setup: install
-
-install:
+setup:
     uv sync --frozen
 
 start:
