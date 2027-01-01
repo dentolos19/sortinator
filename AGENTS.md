@@ -8,7 +8,7 @@ Sortinator is a sorting algorithm visualizer that animates seven algorithms, alo
 - `just check`: Lints, formats, and type-checks the code.
 - `just test`: Runs the unit tests without opening a window.
 - `uv run python -m unittest discover -s tests -p test_main.py`: Runs one test file.
-- `just secure`: Checks the dependencies for known vulnerabilities and scans the code with Semgrep.
+- `just secure`: Checks for leaked secrets, vulnerable packages, unsafe workflows, and risky code. It needs Docker.
 
 ## Rules
 
